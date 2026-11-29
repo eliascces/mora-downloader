@@ -312,8 +312,8 @@ function main() {
       return;
     }
     playerWin = new BrowserWindow({
-      width: 960,
-      height: 640,
+      width: 1100,
+      height: 700,
       minWidth: 720,
       minHeight: 480,
       title: 'Reproductor',
@@ -324,6 +324,12 @@ function main() {
     playerWin.loadFile(path.join(__dirname, '..', 'renderer', 'player', 'player.html'));
     playerWin.webContents.on('did-finish-load', () => {
       playerWin.webContents.send('player:list', { items: list, startId });
+    });
+    playerWin.on('enter-full-screen', () => {
+      if (!playerWin.isDestroyed()) playerWin.webContents.send('player:fullscreen-changed', true);
+    });
+    playerWin.on('leave-full-screen', () => {
+      if (!playerWin.isDestroyed()) playerWin.webContents.send('player:fullscreen-changed', false);
     });
     playerWin.on('closed', () => { playerWin = null; });
   }
@@ -457,6 +463,14 @@ function main() {
     ipcMain.handle('player:open', (_e, items, startId) => {
       openPlayerWindow(items, startId);
       return true;
+    });
+
+    ipcMain.handle('player:fullscreen', (e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      if (!win) return false;
+      const next = !win.isFullScreen();
+      win.setFullScreen(next);
+      return next;
     });
 
     ipcMain.handle('app:version', () => app.getVersion());

@@ -46,12 +46,20 @@ const els = {
   btnPlayFavs: $('#btnPlayFavs'),
   plName: $('#plName'),
   btnCreatePl: $('#btnCreatePl'),
+  plNew: $('.pl-new'),
   plList: $('#plList'),
   plDetail: $('#plDetail'),
   plDetailName: $('#plDetailName'),
   plDetailList: $('#plDetailList'),
   btnBackPl: $('#btnBackPl'),
   btnPlayPl: $('#btnPlayPl'),
+  modal: $('#modal'),
+  modalTitle: $('#modalTitle'),
+  modalMessage: $('#modalMessage'),
+  modalSelect: $('#modalSelect'),
+  modalInput: $('#modalInput'),
+  modalCancel: $('#modalCancel'),
+  modalOk: $('#modalOk'),
   miniPlayer: $('#miniPlayer'),
   mpName: $('#mpName'),
   mpTime: $('#mpTime'),
@@ -406,7 +414,7 @@ function switchTab(name) {
   for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('active', b.dataset.tab === name);
   for (const tab of document.querySelectorAll('.tab')) tab.classList.toggle('active', tab.id === 'tab-' + name);
   if (name === 'library') renderLibrary();
-  if (name === 'playlists') renderPlaylists();
+  if (name === 'playlists') refreshPlaylists();
 }
 
 // ---- Manual ----
@@ -500,13 +508,7 @@ function renderLibrary() {
     });
     li.querySelector('.pl-add').addEventListener('click', async (e) => {
       e.stopPropagation();
-      const name = await promptPlaylistChoice();
-      if (name) {
-        const pls = await api.invoke('library:playlists');
-        const pl = pls.find((p) => p.name === name);
-        await api.invoke('library:add-to-playlist', pl.id, item.id);
-        showInfoToast('addedToPlaylist', null, 2500);
-      }
+      await addItemToPlaylist(item);
     });
     li.querySelector('.play').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -528,25 +530,133 @@ function loadThumb(li, id) {
   }).catch(() => {});
 }
 
-async function promptPlaylistChoice() {
+let modalState = null;
+
+function closeModal(value) {
+  if (!modalState) return;
+  const { resolve } = modalState;
+  modalState = null;
+  els.modal.classList.add('hidden');
+  els.modalSelect.innerHTML = '';
+  els.modalInput.value = '';
+  els.modalInput.classList.add('hidden');
+  els.modalSelect.classList.add('hidden');
+  els.modalMessage.classList.add('hidden');
+  resolve(value);
+}
+
+function submitModal() {
+  if (!modalState) return;
+  const data = {
+    choice: els.modalSelect.classList.contains('hidden') ? null : els.modalSelect.value,
+    text: els.modalInput.classList.contains('hidden') ? '' : els.modalInput.value.trim(),
+  };
+  const error = modalState.validate ? modalState.validate(data) : null;
+  if (error) {
+    els.modalMessage.textContent = error;
+    els.modalMessage.classList.remove('hidden');
+    if (!els.modalInput.classList.contains('hidden')) els.modalInput.focus();
+    return;
+  }
+  closeModal(data);
+}
+
+function openModal({
+  title, message = '', input = null, select = null, inputWhen = null, okLabel, validate = null,
+}) {
+  if (modalState) closeModal(null);
+  els.modalTitle.textContent = title;
+  els.modalMessage.textContent = message;
+  els.modalMessage.classList.toggle('hidden', !message);
+  els.modalOk.textContent = okLabel || t('modalAdd');
+  els.modalCancel.textContent = t('modalCancel');
+
+  const hasSelect = Array.isArray(select) && select.length > 0;
+  els.modalSelect.classList.toggle('hidden', !hasSelect);
+  els.modalSelect.innerHTML = '';
+  if (hasSelect) {
+    for (const opt of select) {
+      const o = document.createElement('option');
+      o.value = opt.value;
+      o.textContent = opt.label;
+      els.modalSelect.appendChild(o);
+    }
+    els.modalSelect.value = select[0].value;
+  }
+
+  const updateInput = () => {
+    const visible = input != null && (!inputWhen || !hasSelect || inputWhen(els.modalSelect.value));
+    els.modalInput.classList.toggle('hidden', !visible);
+    if (visible) {
+      els.modalInput.value = input || '';
+      els.modalInput.placeholder = t('modalPlaylistName');
+    }
+  };
+  els.modalSelect.onchange = hasSelect ? updateInput : null;
+  updateInput();
+
+  els.modal.classList.remove('hidden');
+  const promise = new Promise((resolve) => { modalState = { resolve, validate }; });
+  setTimeout(() => {
+    if (!els.modalInput.classList.contains('hidden')) els.modalInput.focus();
+    else if (!els.modalSelect.classList.contains('hidden')) els.modalSelect.focus();
+    else els.modalOk.focus();
+  }, 0);
+  return promise;
+}
+
+els.modalCancel.addEventListener('click', () => closeModal(null));
+els.modalOk.addEventListener('click', submitModal);
+els.modal.addEventListener('mousedown', (e) => {
+  if (e.target === els.modal) closeModal(null);
+});
+els.modal.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeModal(null);
+    return;
+  }
+  const tag = e.target && e.target.tagName;
+  if (e.key === 'Enter' && !e.isComposing && (tag === 'INPUT' || tag === 'SELECT' || tag === 'BUTTON')) {
+    e.preventDefault();
+    submitModal();
+  }
+});
+
+async function addItemToPlaylist(item) {
   const pls = await api.invoke('library:playlists');
-  if (!pls.length) {
-    const name = prompt(t('plNewPlaceholder'));
-    if (!name || !name.trim()) return null;
-    await api.invoke('library:create-playlist', name.trim());
-    return name.trim();
+  const hasPls = pls.length > 0;
+  const result = await openModal({
+    title: hasPls ? t('modalAddToPlaylist') : t('modalNewPlaylist'),
+    select: hasPls
+      ? [
+        ...pls.map((p) => ({ value: p.id, label: p.name })),
+        { value: '__new', label: t('modalNewPlaylist') },
+      ]
+      : null,
+    input: '',
+    inputWhen: (value) => value === '__new',
+    okLabel: hasPls ? t('modalAdd') : t('modalCreateAdd'),
+    validate: (data) => {
+      if (hasPls && data.choice !== '__new') return null;
+      return data.text ? null : t('modalNameRequired');
+    },
+  });
+  if (!result) return;
+
+  let pl = hasPls && result.choice !== '__new'
+    ? pls.find((p) => p.id === result.choice)
+    : null;
+  if (!pl) {
+    const name = result.text.trim();
+    const existing = pls.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    pl = existing || await api.invoke('library:create-playlist', name);
   }
-  const choice = prompt(`Añadir a playlist:\n${pls.map((p, i) => `${i + 1}. ${p.name}`).join('\n')}\n\n0. Nueva playlist`);
-  if (choice == null) return null;
-  const n = parseInt(choice, 10);
-  if (n === 0) {
-    const name = prompt(t('plNewPlaceholder'));
-    if (!name || !name.trim()) return null;
-    await api.invoke('library:create-playlist', name.trim());
-    return name.trim();
-  }
-  const pl = pls[n - 1];
-  return pl ? pl.name : null;
+  if (!pl) return;
+
+  await api.invoke('library:add-to-playlist', pl.id, item.id);
+  await refreshPlaylists();
+  showInfoToast('addedToPlaylist', null, 2500);
 }
 
 els.libSearch.addEventListener('input', renderLibrary);
@@ -567,7 +677,11 @@ async function refreshPlaylists() {
 
 function renderPlaylists() {
   els.plList.innerHTML = '';
-  if (state.plDetailId) { renderPlDetail(); }
+  const inDetail = !!state.plDetailId;
+  els.plNew.classList.toggle('hidden', inDetail);
+  els.plList.classList.toggle('hidden', inDetail);
+  els.plDetail.classList.toggle('hidden', !inDetail);
+  if (inDetail) { renderPlDetail(); }
   else {
     if (!state.playlists.length) {
       els.plList.innerHTML = `<li><div class="hist-sub">${t('emptyPlaylists')}</div></li>`;
@@ -590,13 +704,20 @@ function renderPlaylists() {
         const plItems = p.items.map((id) => state.items.find((i) => i.id === id)).filter(Boolean);
         playFrom(plItems, plItems.length ? plItems[0].id : null);
       });
-      li.querySelector('.open').addEventListener('click', () => { state.plDetailId = pl.id; renderPlaylists(); });
+      li.querySelector('.open').addEventListener('click', async () => {
+        state.plDetailId = pl.id;
+        await refreshPlaylists();
+      });
       li.querySelector('.rename').addEventListener('click', async () => {
-        const name = prompt(t('btnRename'), pl.name);
-        if (name && name.trim()) {
-          await api.invoke('library:rename-playlist', pl.id, name.trim());
-          refreshPlaylists();
-        }
+        const result = await openModal({
+          title: t('btnRename'),
+          input: pl.name,
+          okLabel: t('modalSave'),
+          validate: (data) => (data.text ? null : t('modalNameRequired')),
+        });
+        if (!result) return;
+        await api.invoke('library:rename-playlist', pl.id, result.text);
+        await refreshPlaylists();
       });
       li.querySelector('.del').addEventListener('click', async () => {
         if (!confirm(t('confirmDeletePlaylist', { name: pl.name }))) return;
@@ -611,7 +732,6 @@ function renderPlaylists() {
 function renderPlDetail() {
   const pl = state.playlists.find((p) => p.id === state.plDetailId);
   if (!pl) { state.plDetailId = null; renderPlaylists(); return; }
-  els.plDetail.classList.remove('hidden');
   els.plDetailName.textContent = pl.name;
   const items = pl.items.map((id) => state.items.find((i) => i.id === id)).filter(Boolean);
   els.plDetailList.innerHTML = '';
@@ -626,7 +746,13 @@ function renderPlDetail() {
       <div class="lib-meta"><div class="lib-name">${esc(item.name)}</div><div class="lib-sub">${esc(item.format === 'audio' ? 'MP3' : 'MP4')} · ${fmtDuration(item.duration)}</div></div>
       <button class="icon-btn play" title="${t('btnPlay')}">▶</button>
       <button class="icon-btn del" title="${t('btnRemove')}">✕</button>`;
-    li.querySelector('.play').addEventListener('click', () => playFrom(items, item.id));
+    li.querySelector('.play').addEventListener('click', async () => {
+      const fresh = await api.invoke('library:playlists');
+      const current = fresh.find((x) => x.id === pl.id);
+      if (!current) return;
+      const freshItems = current.items.map((id) => state.items.find((i) => i.id === id)).filter(Boolean);
+      playFrom(freshItems, item.id);
+    });
     li.querySelector('.del').addEventListener('click', async () => {
       await api.invoke('library:remove-from-playlist', pl.id, item.id);
       refreshPlaylists();
@@ -645,7 +771,8 @@ els.btnCreatePl.addEventListener('click', async () => {
 els.plName.addEventListener('keydown', (e) => { if (e.key === 'Enter') els.btnCreatePl.click(); });
 els.btnBackPl.addEventListener('click', () => { state.plDetailId = null; renderPlaylists(); });
 els.btnPlayPl.addEventListener('click', async () => {
-  const pl = state.playlists.find((p) => p.id === state.plDetailId);
+  const pls = await api.invoke('library:playlists');
+  const pl = pls.find((p) => p.id === state.plDetailId);
   if (!pl) return;
   const items = pl.items.map((id) => state.items.find((i) => i.id === id)).filter(Boolean);
   playFrom(items, items.length ? items[0].id : null);
@@ -661,18 +788,15 @@ function toFileUrl(p) {
 function playFrom(items, startId) {
   const list = items || [];
   if (!list.length) return;
-  const videos = list.filter((i) => i.format === 'video');
-  const audios = list.filter((i) => i.format === 'audio');
-  const all = [...audios, ...videos];
-  if (!all.length) return;
-  const idx = all.findIndex((i) => i.id === startId);
-  const start = idx >= 0 ? idx : 0;
-  if (all[start].format === 'video') {
-    api.invoke('player:open', all, all[start].id);
+  const startItem = list.find((i) => i.id === startId) || list[0];
+  const queue = list.filter((i) => i.format === startItem.format);
+  if (!queue.length) return;
+  if (startItem.format === 'video') {
+    api.invoke('player:open', list, startItem.id);
     return;
   }
-  state.playQueue = all;
-  state.playIndex = start;
+  state.playQueue = queue;
+  state.playIndex = Math.max(0, queue.findIndex((i) => i.id === startItem.id));
   playAudio();
 }
 
@@ -708,7 +832,7 @@ function nextTrack() {
   state.playIndex = (state.playIndex + 1) % state.playQueue.length;
   const item = state.playQueue[state.playIndex];
   if (item.format === 'video') {
-    api.invoke('player:open', state.playQueue, item.id);
+    api.invoke('player:open', state.playQueue.filter((i) => i.format === 'video'), item.id);
     return;
   }
   playAudio();

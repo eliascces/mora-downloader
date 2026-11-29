@@ -183,6 +183,19 @@
     </div>
   </footer>
 
+  <div id="modal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle"></h3>
+      <p id="modalMessage" class="modal-message hidden"></p>
+      <select id="modalSelect" class="hidden"></select>
+      <input id="modalInput" type="text" class="hidden" autocomplete="off">
+      <div class="modal-actions">
+        <button id="modalCancel" class="ghost" type="button"></button>
+        <button id="modalOk" class="modal-ok" type="button"></button>
+      </div>
+    </div>
+  </div>
+
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <audio id="audio" hidden preload="metadata"></audio>
 

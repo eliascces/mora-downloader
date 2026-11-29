@@ -208,6 +208,31 @@ select { width: auto; }
 .pl-detail-head { display: flex; align-items: center; gap: 10px; }
 .pl-detail-head h3 { flex: 1; font-size: 15px; }
 
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 1000;
+  display: grid; place-items: center; padding: 20px;
+  background: rgba(8, 4, 12, .72);
+}
+.modal {
+  width: min(360px, 100%);
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+}
+.modal h3 { font-size: 15px; margin-bottom: 10px; }
+.modal-message { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; line-height: 1.35; }
+.modal select, .modal input { width: 100%; margin-bottom: 10px; }
+.modal input { user-select: text; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.modal-ok {
+  background: linear-gradient(135deg, var(--accent1), var(--accent2));
+  border: 0; color: #fff; border-radius: 8px; padding: 7px 14px;
+  font-weight: 600; cursor: pointer;
+}
+.modal-ok:hover { filter: brightness(1.08); }
+
 .mini-player {
   position: fixed; left: 0; right: 0; bottom: 0;
   background: var(--bg-soft); border-top: 1px solid var(--card-border);

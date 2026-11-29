@@ -8,14 +8,65 @@
   <link rel="stylesheet" href="player.css">
 </head>
 <body>
-  <div class="layout">
-    <div class="video-area">
-      <video id="video" controls autoplay></video>
-      <div class="empty" id="empty">Mora Downloader — Reproductor</div>
-    </div>
-    <aside class="queue">
+  <div class="player" id="player">
+    <main class="stage">
+      <div class="video-area" id="videoArea">
+        <video id="video" autoplay playsinline></video>
+        <div class="empty" id="empty">Mora Downloader — Reproductor</div>
+        <div class="audio-stage hidden" id="audioStage">
+          <span class="audio-icon">♪</span>
+          <div class="audio-title" id="audioTitle"></div>
+          <div class="audio-sub" id="audioSub"></div>
+        </div>
+      </div>
+
+      <div class="controls" id="controls">
+        <div class="control-group transport">
+          <button id="btnPrev" class="ctl" type="button" title="Anterior" aria-label="Anterior">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.4v14H6zM20 5v14L9.2 12z"/></svg>
+          </button>
+          <button id="btnPlay" class="ctl big" type="button" title="Reproducir" aria-label="Reproducir">
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            <svg class="icon-pause hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+          </button>
+          <button id="btnNext" class="ctl" type="button" title="Siguiente" aria-label="Siguiente">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.6 5H18v14h-2.4zM4 5v14l10.8-7z"/></svg>
+          </button>
+          <button id="btnBack" class="ctl seek-btn" type="button" title="Retroceder 10 s" aria-label="Retroceder 10 segundos">−10</button>
+          <button id="btnFwd" class="ctl seek-btn" type="button" title="Adelantar 10 s" aria-label="Adelantar 10 segundos">+10</button>
+        </div>
+
+        <div class="control-group timeline">
+          <span class="time" id="timeNow">0:00</span>
+          <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Progreso">
+          <span class="time" id="timeTotal">0:00</span>
+        </div>
+
+        <div class="control-group modes" role="group" aria-label="Modo de reproducción">
+          <button id="btnSingle" class="mode active" type="button" title="Solo el tipo actual">Único</button>
+          <button id="btnMixed" class="mode" type="button" title="Audio y vídeo mezclados">Mixto</button>
+        </div>
+
+        <div class="control-group view">
+          <button id="btnMute" class="ctl stroke" type="button" title="Silencio" aria-label="Silencio">
+            <svg class="icon-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>
+            <svg class="icon-muted hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 5m0-5l-5 5"/></svg>
+          </button>
+          <input type="range" id="volume" class="volume" min="0" max="100" value="100" aria-label="Volumen">
+          <button id="btnQueue" class="ctl stroke" type="button" title="Ocultar cola" aria-label="Ocultar cola">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M14.5 5v14"/></svg>
+          </button>
+          <button id="btnFullscreen" class="ctl stroke" type="button" title="Pantalla completa" aria-label="Pantalla completa">
+            <svg class="icon-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            <svg class="icon-exit hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <aside class="queue" id="queue">
       <div class="queue-head">
-        <h3 id="queueTitle">Cola</h3>
+        <h3><span id="queueTitle">Cola</span><span class="queue-count" id="queueCount">0</span></h3>
         <span id="nowName" class="now-name">—</span>
       </div>
       <ul class="queue-list" id="queueList"></ul>
