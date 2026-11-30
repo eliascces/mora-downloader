@@ -100,6 +100,15 @@
       <div class="space" id="spaceInfo"></div>
     </section>
 
+    <section class="card">
+      <h2 data-i18n="playbackFoldersTitle">Carpetas de reproducción</h2>
+      <p class="hint" data-i18n="playbackFoldersHint">Se incluyen también sus subcarpetas. No cambia la carpeta de descargas.</p>
+      <ul class="list folder-list" id="playbackFolders"></ul>
+      <div class="row-buttons">
+        <button id="btnAddPlaybackFolder" data-i18n="btnAddPlaybackFolder">Añadir carpeta</button>
+      </div>
+    </section>
+
     <section class="card actions-card">
       <button id="btnUpdate" class="ghost" data-i18n="btnUpdate">Buscar actualizaciones de yt-dlp</button>
       <button id="btnCheckApp" class="ghost" data-i18n="btnCheckApp">Buscar actualización de la app</button>
@@ -134,11 +143,16 @@
     <section id="tab-library" class="tab">
       <div class="lib-toolbar">
         <input type="search" id="libSearch" data-i18n-ph="searchPlaceholder" placeholder="Buscar…">
-        <label class="check-row compact">
-          <input type="checkbox" id="favFilter">
-          <span data-i18n="onlyFavs">Solo favoritos</span>
-        </label>
+        <select id="libSourceFilter" class="lib-source">
+          <option value="all" data-i18n="libFilterAll">Todo</option>
+          <option value="download" data-i18n="libFilterDownloads">Descargas</option>
+          <option value="folder" data-i18n="libFilterFolders">Carpetas</option>
+        </select>
       </div>
+      <label class="check-row compact lib-favs">
+        <input type="checkbox" id="favFilter">
+        <span data-i18n="onlyFavs">Solo favoritos</span>
+      </label>
       <ul class="list lib-list" id="libList"></ul>
       <div class="row-buttons lib-actions">
         <button id="btnRefresh" class="ghost" data-i18n="refreshLibrary">Actualizar biblioteca</button>

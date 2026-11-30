@@ -71,6 +71,15 @@ function main() {
     return dest;
   }
 
+  function playbackFolders() {
+    const value = settings.get('playbackFolders');
+    return Array.isArray(value) ? value.filter((p) => typeof p === 'string' && p.trim()) : [];
+  }
+
+  function samePath(a, b) {
+    return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+  }
+
   function notifyNative(title, body, { openPath, openDir } = {}) {
     const focused = mainWin && !mainWin.isDestroyed() && mainWin.isFocused();
     if (focused) return;
@@ -198,7 +207,7 @@ function main() {
         notifyNative('Descarga completada', `${title || platform} → ${file || fmt.toUpperCase()}`, { openPath: file });
       }
       library.addHistory({ url, platform, format: fmt, path: file, status: res && res.skipped ? 'exists' : 'ok' });
-      const items = library.scan(dest);
+      const items = await library.scan(dest, playbackFolders());
       broadcast('library:updated', withUrls(items));
     } catch (err) {
       sessionKeys.delete(key);
@@ -411,7 +420,53 @@ function main() {
     ipcMain.handle('folder:current', () => settings.destination());
     ipcMain.handle('space:check', () => library.freeSpace(ensureDirs()));
 
-    ipcMain.handle('library:scan', () => withUrls(library.scan(settings.destination())));
+    ipcMain.handle('library:scan', async () => {
+      const items = await library.scan(settings.destination(), playbackFolders());
+      return withUrls(items);
+    });
+    ipcMain.handle('library:scan-meta', () => library.lastScan);
+
+    ipcMain.handle('folders:list', () => playbackFolders());
+    ipcMain.handle('folders:add', async () => {
+      const res = await dialog.showOpenDialog(mainWin, {
+        title: 'Selecciona una carpeta de reproducción',
+        properties: ['openDirectory'],
+      });
+      if (res.canceled || !res.filePaths.length) return null;
+      const folder = res.filePaths[0];
+      const dest = settings.destination();
+      const list = playbackFolders();
+      const isDestination = !!dest && samePath(dest, folder);
+      const duplicate = isDestination || list.some((p) => samePath(p, folder));
+      if (!duplicate) {
+        list.push(folder);
+        settings.set('playbackFolders', list);
+      }
+      const items = await library.scan(dest, list);
+      broadcast('library:updated', withUrls(items));
+      return {
+        folder,
+        folders: list,
+        added: !duplicate,
+        duplicate,
+        isDestination,
+        count: items.length,
+      };
+    });
+    ipcMain.handle('folders:remove', async (_e, folder) => {
+      if (typeof folder !== 'string' || !folder.trim()) {
+        return { folders: playbackFolders(), count: library.items.length };
+      }
+      const list = playbackFolders().filter((p) => !samePath(p, folder));
+      settings.set('playbackFolders', list);
+      const items = await library.scan(settings.destination(), list);
+      broadcast('library:updated', withUrls(items));
+      return { folders: list, count: items.length };
+    });
+    ipcMain.handle('folders:open', (_e, folder) => {
+      if (typeof folder !== 'string' || !folder.trim()) return false;
+      return shell.openPath(folder);
+    });
     ipcMain.handle('library:favorites', () => withUrls(library.getFavorites()));
     ipcMain.handle('library:favorite-toggle', (_e, id) => {
       const fav = library.toggleFavorite(id);

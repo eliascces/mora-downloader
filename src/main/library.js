@@ -7,6 +7,89 @@ const { spawn } = require('child_process');
 
 const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.ogg', '.opus', '.flac']);
 const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mkv', '.mov', '.avi', '.flv', '.m4v']);
+const SKIP_DIRS = new Set([
+  'node_modules', '.git', '.svn', '$recycle.bin', 'system volume information', 'thumbs', '@eadir',
+]);
+const MAX_SCAN_FILES = 10000;
+const MAX_SCAN_DEPTH = 12;
+
+function isMediaExt(ext) {
+  return AUDIO_EXTS.has(ext) || VIDEO_EXTS.has(ext);
+}
+
+function makeItem(full, entryName, st, source, sourceRoot, sourceName, prev) {
+  const ext = path.extname(entryName).toLowerCase();
+  return {
+    id: idOf(full),
+    path: full,
+    name: path.basename(entryName, ext),
+    ext: ext.slice(1),
+    format: AUDIO_EXTS.has(ext) ? 'audio' : 'video',
+    size: st.size,
+    mtime: st.mtimeMs,
+    duration: prev && prev.duration != null ? prev.duration : undefined,
+    source,
+    sourceRoot,
+    sourceName,
+  };
+}
+
+async function collectFlat(dir, source, sourceRoot, sourceName, oldByKey, state, out) {
+  let entries;
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (state.count >= MAX_SCAN_FILES) return;
+    if (!entry.isFile()) continue;
+    const ext = path.extname(entry.name).toLowerCase();
+    if (!isMediaExt(ext)) continue;
+    const full = path.join(dir, entry.name);
+    const id = idOf(full);
+    if (state.seen.has(id)) continue;
+    let st;
+    try { st = await fs.promises.stat(full); } catch { continue; }
+    if (!st.isFile()) continue;
+    state.seen.add(id);
+    state.count += 1;
+    out.push(makeItem(full, entry.name, st, source, sourceRoot, sourceName, oldByKey.get(id)));
+  }
+}
+
+async function collectRecursive(dir, sourceRoot, sourceName, oldByKey, state, out, depth = 0) {
+  let entries;
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch {
+    if (depth === 0) state.missingRoots.add(sourceRoot);
+    return;
+  }
+  for (const entry of entries) {
+    if (state.count >= MAX_SCAN_FILES) return;
+    if (entry.name.startsWith('.')) continue;
+    if (entry.isSymbolicLink()) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (depth >= MAX_SCAN_DEPTH) continue;
+      if (SKIP_DIRS.has(entry.name.toLowerCase())) continue;
+      await collectRecursive(full, sourceRoot, sourceName, oldByKey, state, out, depth + 1);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    const ext = path.extname(entry.name).toLowerCase();
+    if (!isMediaExt(ext)) continue;
+    const id = idOf(full);
+    if (state.seen.has(id)) continue;
+    let st;
+    try { st = await fs.promises.stat(full); } catch { continue; }
+    if (!st.isFile()) continue;
+    state.seen.add(id);
+    state.count += 1;
+    out.push(makeItem(full, entry.name, st, 'folder', sourceRoot, sourceName, oldByKey.get(id)));
+  }
+}
 
 function readJson(file, fallback) {
   try {
@@ -43,6 +126,7 @@ class LibraryStore {
     this.favorites = [];
     this.playlists = [];
     this.history = [];
+    this.lastScan = { truncated: false, missingRoots: [] };
     this.loadAll();
   }
 
@@ -58,42 +142,35 @@ class LibraryStore {
   savePlaylists() { writeJson(this.playlistsFile, this.playlists); }
   saveHistory() { writeJson(this.historyFile, this.history); }
 
-  scan(destinationRoot) {
+  async scan(destinationRoot, playbackFolders = []) {
     const oldByKey = new Map(this.items.map((i) => [i.id, i]));
-    const newItems = [];
+    const out = [];
+    const state = { count: 0, seen: new Set(), missingRoots: new Set() };
+
     for (const sub of ['MP3', 'Videos']) {
-      const dir = path.join(destinationRoot, sub);
-      let entries;
-      try {
-        entries = fs.readdirSync(dir);
-      } catch {
-        continue;
-      }
-      for (const entry of entries) {
-        const full = path.join(dir, entry);
-        let st;
-        try { st = fs.statSync(full); } catch { continue; }
-        if (!st.isFile()) continue;
-        const ext = path.extname(entry).toLowerCase();
-        if (!AUDIO_EXTS.has(ext) && !VIDEO_EXTS.has(ext)) continue;
-        const id = idOf(full);
-        const prev = oldByKey.get(id);
-        newItems.push({
-          id,
-          path: full,
-          name: path.basename(entry, ext),
-          ext: ext.slice(1),
-          format: AUDIO_EXTS.has(ext) ? 'audio' : 'video',
-          size: st.size,
-          mtime: st.mtimeMs,
-          duration: prev && prev.duration != null ? prev.duration : undefined,
-        });
-      }
+      await collectFlat(
+        path.join(destinationRoot, sub), 'download', destinationRoot, null, oldByKey, state, out,
+      );
     }
-    newItems.sort((a, b) => b.mtime - a.mtime);
-    this.items = newItems;
+
+    const folders = Array.isArray(playbackFolders) ? playbackFolders : [];
+    for (const folder of folders) {
+      if (typeof folder !== 'string' || !folder.trim()) continue;
+      const root = path.resolve(folder);
+      const name = path.basename(root) || root;
+      await collectRecursive(root, root, name, oldByKey, state, out, 0);
+    }
+
+    out.sort((a, b) => b.mtime - a.mtime);
+    this.items = out;
+    this.lastScan = {
+      truncated: state.count >= MAX_SCAN_FILES,
+      missingRoots: [...state.missingRoots],
+    };
     this.saveItems();
-    this.pruneOrphans();
+    // Si una carpeta configurada no está disponible (USB, disco de red...),
+    // no borramos sus favoritos ni sus playlists: volverán al reconectarla.
+    if (state.missingRoots.size === 0) this.pruneOrphans();
     this.fillDurations().catch(() => {});
     return this.items;
   }

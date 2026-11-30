@@ -9,6 +9,8 @@ const DEFAULTS = {
   downloadFormat: 'mp3',
   videoQuality: '1080',
   destination: '',
+  playbackFolders: [],
+  libraryFilter: 'all',
   playlistMode: false,
   askFormatWhenHidden: true,
   checkUpdatesOnStart: true,
@@ -29,6 +31,18 @@ class Settings {
       this.data = { ...DEFAULTS, ...parsed };
     } catch {
       this.save();
+    }
+    if (!Array.isArray(this.data.playbackFolders)) this.data.playbackFolders = [];
+    const seenFolders = new Set();
+    this.data.playbackFolders = this.data.playbackFolders.filter((p) => {
+      if (typeof p !== 'string' || !p.trim()) return false;
+      const key = p.toLowerCase();
+      if (seenFolders.has(key)) return false;
+      seenFolders.add(key);
+      return true;
+    });
+    if (!['all', 'download', 'folder'].includes(this.data.libraryFilter)) {
+      this.data.libraryFilter = 'all';
     }
     return this.data;
   }

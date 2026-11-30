@@ -137,6 +137,21 @@ function play() {
   poke();
 }
 
+function syncDuration() {
+  const d = els.video.duration;
+  if (!Number.isFinite(d)) return;
+  const item = currentItem();
+  if (!item) return;
+  item.duration = d;
+  const li = els.queueList.children[state.index];
+  if (li) {
+    const q = li.querySelector('.q-time');
+    if (q) q.textContent = fmtDuration(d);
+  }
+  const isAudio = item.format === 'audio';
+  els.audioSub.textContent = `${isAudio ? 'MP3' : t('playerVideo')} · ${fmtDuration(d)}`;
+}
+
 function renderQueue() {
   els.queueList.innerHTML = '';
   els.queueCount.textContent = String(state.items.length);
@@ -284,8 +299,8 @@ function updateFullscreenIcon(on = state.fullscreen) {
 els.video.addEventListener('play', () => { updatePlayIcon(); poke(); });
 els.video.addEventListener('pause', () => { updatePlayIcon(); document.body.classList.remove('idle'); });
 els.video.addEventListener('timeupdate', updateTime);
-els.video.addEventListener('loadedmetadata', updateTime);
-els.video.addEventListener('durationchange', updateTime);
+els.video.addEventListener('loadedmetadata', () => { updateTime(); syncDuration(); });
+els.video.addEventListener('durationchange', () => { updateTime(); syncDuration(); });
 els.video.addEventListener('volumechange', updateMuteIcon);
 els.video.addEventListener('ended', () => {
   if (state.index < state.items.length - 1) {

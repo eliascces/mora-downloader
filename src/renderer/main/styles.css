@@ -111,6 +111,15 @@ select { width: auto; }
   background: var(--bg-soft); border: 1px solid var(--card-border); border-radius: 8px;
   padding: 8px 10px; font-size: 12px; color: var(--text); word-break: break-all; margin-bottom: 10px; min-height: 34px;
 }
+.hint { font-size: 11.5px; color: var(--muted); line-height: 1.4; margin-bottom: 10px; }
+.folder-list { margin-bottom: 10px; }
+.folder-item { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.folder-item-path {
+  flex: 1; min-width: 140px; font-size: 11.5px; color: var(--text);
+  word-break: break-all; line-height: 1.35;
+}
+.folder-item-actions { display: flex; gap: 6px; }
+.folder-item-actions button { padding: 5px 9px; font-size: 11.5px; }
 .row-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .row-buttons button {
   border: 1px solid var(--card-border); background: var(--bg-soft); color: var(--text);
@@ -180,6 +189,9 @@ select { width: auto; }
 
 .lib-toolbar { display: flex; gap: 8px; align-items: center; }
 .lib-toolbar input { flex: 1; }
+.lib-source { flex: 0 0 auto; max-width: 118px; }
+.lib-favs { margin: 8px 0; }
+.lib-source-tag { color: var(--accent2); }
 
 .lib-item { display: flex; align-items: center; gap: 10px; }
 .lib-item .icon { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font-size: 15px; flex: 0 0 auto; }

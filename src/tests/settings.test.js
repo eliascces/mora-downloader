@@ -56,3 +56,22 @@ test('validateFormat', () => {
   assert.equal(Settings.validateFormat('avi'), 'mp3');
   assert.equal(Settings.validateFormat(undefined), 'mp3');
 });
+
+test('playbackFolders: limpia entradas inválidas y duplicadas', () => {
+  const file = tmpFile();
+  const s = new Settings(file);
+  s.set('playbackFolders', ['C:/Videos', '', '  ', 'c:/videos', 'D:/Música']);
+  s.load();
+  assert.deepEqual(s.get('playbackFolders'), ['C:/Videos', 'D:/Música']);
+});
+
+test('libraryFilter: valor inválido vuelve a all', () => {
+  const file = tmpFile();
+  const s = new Settings(file);
+  s.set('libraryFilter', 'otro');
+  s.load();
+  assert.equal(s.get('libraryFilter'), 'all');
+  s.set('libraryFilter', 'folder');
+  s.load();
+  assert.equal(s.get('libraryFilter'), 'folder');
+});

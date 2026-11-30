@@ -12,6 +12,7 @@ const state = {
   toasts: {},
   playQueue: [],
   playIndex: -1,
+  libraryFilter: 'all',
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -30,6 +31,8 @@ const els = {
   btnPick: $('#btnPick'),
   btnNew: $('#btnNew'),
   btnOpen: $('#btnOpen'),
+  playbackFolders: $('#playbackFolders'),
+  btnAddPlaybackFolder: $('#btnAddPlaybackFolder'),
   spaceInfo: $('#spaceInfo'),
   btnUpdate: $('#btnUpdate'),
   btnCheckApp: $('#btnCheckApp'),
@@ -41,6 +44,7 @@ const els = {
   historyList: $('#historyList'),
   libSearch: $('#libSearch'),
   favFilter: $('#favFilter'),
+  libSourceFilter: $('#libSourceFilter'),
   libList: $('#libList'),
   btnRefresh: $('#btnRefresh'),
   btnPlayFavs: $('#btnPlayFavs'),
@@ -98,6 +102,7 @@ function applyI18n() {
   renderHistory();
   renderLibrary();
   renderPlaylists();
+  renderPlaybackFolders();
 }
 
 function setStatus(on, extra) {
@@ -144,8 +149,13 @@ async function refreshSettings() {
   els.quality.value = state.settings.videoQuality || '1080';
   els.playlistMode.checked = !!state.settings.playlistMode;
   els.askFormatSetting.checked = state.settings.askFormatWhenHidden !== false;
+  state.libraryFilter = ['all', 'download', 'folder'].includes(state.settings.libraryFilter)
+    ? state.settings.libraryFilter
+    : 'all';
+  els.libSourceFilter.value = state.libraryFilter;
   await refreshFolder();
   renderCookies();
+  renderPlaybackFolders();
 }
 
 function renderCookies() {
@@ -167,6 +177,37 @@ async function refreshFolder() {
   if (free != null) {
     els.spaceInfo.textContent = t('spaceFree', { mb: Math.round(free / 1048576) });
     els.spaceInfo.classList.toggle('low', free < 100 * 1048576);
+  }
+}
+
+function renderPlaybackFolders() {
+  const folders = state.settings && Array.isArray(state.settings.playbackFolders)
+    ? state.settings.playbackFolders
+    : [];
+  els.playbackFolders.innerHTML = '';
+  if (!folders.length) {
+    els.playbackFolders.innerHTML = `<li><div class="hist-sub">${t('playbackFoldersEmpty')}</div></li>`;
+    return;
+  }
+  for (const folder of folders) {
+    const li = document.createElement('li');
+    li.className = 'folder-item';
+    li.innerHTML = `
+      <div class="folder-item-path" title="${esc(folder)}">${esc(folder)}</div>
+      <div class="folder-item-actions">
+        <button class="ghost folder-open" title="${t('btnOpenFolder')}">${t('btnOpenFolder')}</button>
+        <button class="ghost danger folder-remove">${t('btnRemove')}</button>
+      </div>`;
+    li.querySelector('.folder-open').addEventListener('click', () => {
+      api.invoke('folders:open', folder);
+    });
+    li.querySelector('.folder-remove').addEventListener('click', async () => {
+      const r = await api.invoke('folders:remove', folder);
+      state.settings = { ...state.settings, playbackFolders: r.folders };
+      renderPlaybackFolders();
+      showInfoToast('playbackFolderRemoved', { count: r.count }, 4500);
+    });
+    els.playbackFolders.appendChild(li);
   }
 }
 
@@ -363,6 +404,15 @@ els.btnNew.addEventListener('click', async () => {
   if (dir) await refreshFolder();
 });
 els.btnOpen.addEventListener('click', () => api.invoke('folder:open'));
+els.btnAddPlaybackFolder.addEventListener('click', async () => {
+  const r = await api.invoke('folders:add');
+  if (!r) return;
+  state.settings = { ...state.settings, playbackFolders: r.folders };
+  renderPlaybackFolders();
+  if (r.isDestination) showInfoToast('playbackFolderIsDestination', null, 5000);
+  else if (r.duplicate) showInfoToast('playbackFolderDuplicate', null, 4000);
+  else showInfoToast('playbackFolderAdded', { count: r.count }, 5000);
+});
 
 els.btnUpdate.addEventListener('click', async () => {
   els.btnUpdate.disabled = true;
@@ -455,6 +505,8 @@ function filteredItems() {
   const q = els.libSearch.value.trim().toLowerCase();
   const favs = els.favFilter.checked ? new Set(state.items.filter((i) => isFav(i.id)).map((i) => i.id)) : null;
   return state.items.filter((i) => {
+    if (state.libraryFilter === 'download' && i.source === 'folder') return false;
+    if (state.libraryFilter === 'folder' && i.source !== 'folder') return false;
     if (favs && !favs.has(i.id)) return false;
     if (q && !i.name.toLowerCase().includes(q)) return false;
     return true;
@@ -493,10 +545,14 @@ function renderLibrary() {
     li.dataset.id = item.id;
     const fav = state.favSet && state.favSet.has(item.id);
     const sub = item.format === 'audio' ? t('libSubAudio', { size: fmtBytes(item.size), duration: fmtDuration(item.duration) }) : t('libSubVideo', { size: fmtBytes(item.size), duration: fmtDuration(item.duration) });
+    const ext = (item.ext || (item.format === 'audio' ? 'mp3' : 'mp4')).toUpperCase();
+    const sourceTag = item.source === 'folder' && item.sourceName
+      ? ` · <span class="lib-source-tag" title="${esc(item.sourceRoot || item.sourceName)}">${esc(item.sourceName)}</span>`
+      : '';
     li.innerHTML = `
       <span class="icon ${item.format}">${item.format === 'audio' ? '♪' : '🎬'}</span>
       <img class="thumb" data-slot="${item.id}" alt="" hidden>
-      <div class="lib-meta"><div class="lib-name">${esc(item.name)}</div><div class="lib-sub">${esc(item.format === 'audio' ? 'MP3' : 'MP4')} · ${sub}</div></div>
+      <div class="lib-meta"><div class="lib-name">${esc(item.name)}</div><div class="lib-sub">${esc(ext)} · ${sub}${sourceTag}</div></div>
       <button class="icon-btn star ${fav ? 'starred' : ''}" title="⭐">${fav ? '★' : '☆'}</button>
       <button class="icon-btn pl-add" title="+">＋</button>
       <button class="icon-btn play" title="${t('btnPlay')}">▶</button>`;
@@ -660,6 +716,11 @@ async function addItemToPlaylist(item) {
 }
 
 els.libSearch.addEventListener('input', renderLibrary);
+els.libSourceFilter.addEventListener('change', async () => {
+  state.libraryFilter = els.libSourceFilter.value;
+  state.settings = await api.invoke('settings:set', 'libraryFilter', state.libraryFilter);
+  renderLibrary();
+});
 els.favFilter.addEventListener('change', renderLibrary);
 els.btnRefresh.addEventListener('click', refreshLibrary);
 els.btnPlayFavs.addEventListener('click', async () => {
